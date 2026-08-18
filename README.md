@@ -34,7 +34,8 @@ Open the [live Vercel deployment](https://clearway-kappa.vercel.app/) in a curre
 
 - Conducts a continuous voice or typed interview instead of exposing government forms
 - Uses deterministic questions, requiredness rules, and voice commands
-- Transcribes speech with Deepgram and extracts schema-constrained facts with Anthropic
+- Runs live voice with Vapi, ElevenLabs speech, and Gemini orchestration
+- Extracts schema-constrained application facts with Gemini and Zod validation
 - Preserves the original transcript, field provenance, confidence, and applicant confirmation state
 - Detects incomplete answers, contradictions, and unfinished provider or work-history lists
 - Generates SSA-16, SSA-3368, SSA-3369, and one blank-signature SSA-827
@@ -48,7 +49,7 @@ Open the [live Vercel deployment](https://clearway-kappa.vercel.app/) in a curre
 Guided conversation
         |
         v
-Deepgram transcription
+Vapi + ElevenLabs transcription
         |
         v
 Schema-constrained extraction
@@ -90,8 +91,8 @@ Unknown aliases are rejected before generation. Missing or contradictory require
 
 - Next.js App Router and strict TypeScript
 - React, Tailwind CSS, Motion, Radix UI, and OGL
-- Deepgram speech-to-text and Aura 2 text-to-speech
-- Anthropic structured extraction with Zod validation
+- Vapi voice orchestration with ElevenLabs speech-to-text and text-to-speech
+- Gemini structured extraction and computer planning with Zod validation
 - Anvil PDF filling and generation
 - `pdf-lib` packet assembly
 - Vitest, Testing Library, axe, and Playwright

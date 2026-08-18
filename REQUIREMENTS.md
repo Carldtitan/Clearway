@@ -322,8 +322,8 @@ The tracker spans 30+ days and cannot live in a browser session. Two explicitly 
 | Service | Use | Failure mode |
 |---|---|---|
 | **Anvil** | PDF fill, generation, templates | No documents produced — hard dependency |
-| **Deepgram** or Web Speech API | Speech → text | Fall back to typed input |
-| **Deepgram Aura 2** | English and Spanish text → speech | Fall back to the matching browser voice and on-screen text |
+| **Vapi Web SDK** | Live voice orchestration | Fall back to typed input |
+| **ElevenLabs through Vapi** | Speech input and output | Keep every spoken message visible on screen |
 | **Browser speech synthesis** | Mandarin text → speech | Require an installed Chinese voice or continue with on-screen text |
 | **LLM provider** | Speech → field mapping; evidence relevance | Fall back to typed form |
 | **Vercel** | Hosting, serverless functions | — |

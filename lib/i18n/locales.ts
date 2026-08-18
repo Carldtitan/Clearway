@@ -6,8 +6,6 @@ export interface LocaleDefinition {
   shortLabel: string;
   preferredLanguageValue: string;
   speechRecognitionLanguage: string;
-  deepgramModel: "nova-3-medical" | "nova-3";
-  deepgramLanguage: "en-US" | "es" | "zh-CN";
 }
 
 export const SUPPORTED_LOCALES: readonly LocaleDefinition[] = [
@@ -17,8 +15,6 @@ export const SUPPORTED_LOCALES: readonly LocaleDefinition[] = [
     shortLabel: "EN",
     preferredLanguageValue: "English",
     speechRecognitionLanguage: "en-US",
-    deepgramModel: "nova-3-medical",
-    deepgramLanguage: "en-US",
   },
   {
     id: "es-US",
@@ -26,8 +22,6 @@ export const SUPPORTED_LOCALES: readonly LocaleDefinition[] = [
     shortLabel: "ES",
     preferredLanguageValue: "Spanish",
     speechRecognitionLanguage: "es-US",
-    deepgramModel: "nova-3",
-    deepgramLanguage: "es",
   },
   {
     id: "zh-CN",
@@ -35,8 +29,6 @@ export const SUPPORTED_LOCALES: readonly LocaleDefinition[] = [
     shortLabel: "中文",
     preferredLanguageValue: "Chinese (Mandarin)",
     speechRecognitionLanguage: "zh-CN",
-    deepgramModel: "nova-3",
-    deepgramLanguage: "zh-CN",
   },
 ] as const;
 

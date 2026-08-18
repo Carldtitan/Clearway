@@ -15,10 +15,10 @@ describe("locale registry", () => {
     ]);
   });
 
-  it("never assigns the English-only medical model to Spanish or Mandarin", () => {
-    expect(localeDefinition("en-US").deepgramModel).toBe("nova-3-medical");
-    expect(localeDefinition("es-US").deepgramModel).toBe("nova-3");
-    expect(localeDefinition("zh-CN").deepgramModel).toBe("nova-3");
+  it("provides the correct speech locale for each language", () => {
+    expect(localeDefinition("en-US").speechRecognitionLanguage).toBe("en-US");
+    expect(localeDefinition("es-US").speechRecognitionLanguage).toBe("es-US");
+    expect(localeDefinition("zh-CN").speechRecognitionLanguage).toBe("zh-CN");
   });
 
   it("introduces the product as Clearway in every supported language", () => {

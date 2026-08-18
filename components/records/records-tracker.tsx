@@ -11,7 +11,9 @@ import {
   Copy,
   FileSignature,
   FolderCheck,
+  LoaderCircle,
   Phone,
+  PhoneCall,
   ShieldAlert,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -200,8 +202,9 @@ export function RecordsTracker() {
 
       <footer className="mt-6 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-[42rem] text-sm leading-relaxed text-muted">
-          V1 never calls a provider. These steps and scripts are for the
-          applicant to use.
+          Clearway can call a records office for general process information.
+          It never shares your identity or medical details, and you complete
+          any verification yourself.
         </p>
         <Button
           onClick={() => dispatch({ type: "SET_STAGE", stage: "documents" })}
@@ -254,6 +257,7 @@ function NextAction({ item }: { item: TrackerItem }) {
             {item.request.providerPhone}
           </a>
           <CopyScript script={item.action.script ?? ""} />
+          <ProviderCallButton item={item} />
         </div>
       </div>
       <div className="border-t border-border bg-surface-subtle/75 p-5 lg:border-l lg:border-t-0 lg:p-6">
@@ -377,6 +381,7 @@ function RecordRow({
                         {item.request.providerPhone}
                       </a>
                       <CopyScript script={item.action.script} />
+                      <ProviderCallButton item={item} />
                     </>
                   ) : null}
                 </div>
@@ -407,6 +412,75 @@ function RecordRow({
         </div>
       ) : null}
     </article>
+  );
+}
+
+function ProviderCallButton({ item }: { item: TrackerItem }) {
+  const [status, setStatus] = useState<
+    "idle" | "starting" | "started" | "error"
+  >("idle");
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function callProvider() {
+    const confirmed = window.confirm(
+      `Start an automated call to ${item.request.providerDisplayName} at ${item.request.providerPhone}? Clearway will identify itself and ask only for general records-request instructions. It will not share your identity or medical details.`,
+    );
+    if (!confirmed) return;
+
+    setStatus("starting");
+    setMessage(null);
+    try {
+      const response = await fetch("/api/records/call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          consent: true,
+          providerName: item.request.providerDisplayName,
+          providerPhone: item.request.providerPhone,
+        }),
+      });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(body.error || "The call could not start.");
+      setStatus("started");
+      setMessage("Call started. You can follow its progress in Vapi.");
+    } catch (error) {
+      setStatus("error");
+      setMessage(
+        error instanceof Error ? error.message : "The call could not start.",
+      );
+    }
+  }
+
+  return (
+    <div>
+      <Button
+        disabled={status === "starting" || status === "started"}
+        onClick={callProvider}
+        variant="secondary"
+      >
+        {status === "starting" ? (
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+        ) : (
+          <PhoneCall aria-hidden="true" className="size-4" />
+        )}
+        {status === "starting"
+          ? "Starting call"
+          : status === "started"
+            ? "Call started"
+            : "Let Clearway call"}
+      </Button>
+      {message ? (
+        <p
+          aria-live="polite"
+          className={cn(
+            "mt-2 max-w-64 text-xs leading-relaxed",
+            status === "error" ? "text-danger" : "text-muted",
+          )}
+        >
+          {message}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

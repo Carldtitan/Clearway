@@ -1,149 +1,138 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  selectBrowserVoice,
-  shouldFinishRecording,
-  useVoiceTurn,
-} from "@/components/voice/use-voice-turn";
+const vapiMock = vi.hoisted(() => ({
+  listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
+  say: vi.fn(),
+  send: vi.fn(),
+  setMuted: vi.fn(),
+  start: vi.fn(),
+  stop: vi.fn(),
+}));
 
-describe("speech interruption", () => {
-  it("resolves pending TTS immediately when the applicant skips it", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(
-        (_input, init) =>
-          new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener(
-              "abort",
-              () => reject(new DOMException("Aborted", "AbortError")),
-              { once: true },
-            );
-          }),
-      );
+vi.mock("@vapi-ai/web", () => ({
+  default: class MockVapi {
+    on(event: string, listener: (...args: unknown[]) => void) {
+      const listeners = vapiMock.listeners.get(event) ?? new Set();
+      listeners.add(listener);
+      vapiMock.listeners.set(event, listeners);
+      return this;
+    }
+
+    removeAllListeners() {
+      vapiMock.listeners.clear();
+      return this;
+    }
+
+    async start(assistantId: string, overrides: object) {
+      vapiMock.start(assistantId, overrides);
+      emit("call-start");
+      return { id: "test-call" };
+    }
+
+    async stop() {
+      vapiMock.stop();
+    }
+
+    send(message: object) {
+      vapiMock.send(message);
+    }
+
+    setMuted(muted: boolean) {
+      vapiMock.setMuted(muted);
+    }
+
+    say(text: string) {
+      vapiMock.say(text);
+      emit("speech-start");
+      window.setTimeout(() => emit("speech-end"), 0);
+    }
+  },
+}));
+
+import { useVoiceTurn } from "@/components/voice/use-voice-turn";
+
+describe("Vapi voice turns", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vapiMock.listeners.clear();
+    vi.stubEnv("NEXT_PUBLIC_VAPI_PUBLIC_KEY", "public-test-key");
+    vi.stubEnv("NEXT_PUBLIC_VAPI_ASSISTANT_ID", "assistant-test-id");
+  });
+
+  it("starts the configured Vapi assistant and waits for Clearway's question", async () => {
     const { result } = renderHook(() => useVoiceTurn("en-US"));
-    let speechPromise: Promise<void> | undefined;
+
+    await act(async () => result.current.activate());
+
+    expect(vapiMock.start).toHaveBeenCalledWith("assistant-test-id", {
+      firstMessage: "",
+      firstMessageMode: "assistant-waits-for-user",
+    });
+    expect(result.current.state).toBe("idle");
+    expect(vapiMock.setMuted).toHaveBeenCalledWith(true);
+  });
+
+  it("speaks with Vapi, then resolves the final ElevenLabs transcript", async () => {
+    const { result } = renderHook(() => useVoiceTurn("en-US"));
+    await act(async () => result.current.activate());
+
+    let answer: Promise<string> | undefined;
+    act(() => {
+      answer = result.current.ask("What is your full legal name?");
+    });
+
+    await waitFor(() =>
+      expect(vapiMock.say).toHaveBeenCalledWith(
+        "What is your full legal name?",
+      ),
+    );
+    await waitFor(() => expect(result.current.state).toBe("listening"));
 
     act(() => {
-      speechPromise = result.current.speak("A question that is still loading.");
+      emit("message", {
+        role: "user",
+        transcript: "Elena Rivera",
+        transcriptType: "final",
+        type: "transcript",
+      });
     });
 
-    await waitFor(() => expect(result.current.state).toBe("speaking"));
+    await expect(answer).resolves.toBe("Elena Rivera");
+    expect(result.current.lastTranscript).toBe("Elena Rivera");
+    expect(vapiMock.setMuted).toHaveBeenLastCalledWith(true);
+  });
 
-    await act(async () => {
-      result.current.skipSpeech();
-      await speechPromise;
+  it("mutes and unmutes the live Vapi microphone when paused", async () => {
+    const { result } = renderHook(() => useVoiceTurn());
+    await act(async () => result.current.activate());
+
+    let answer: Promise<string> | undefined;
+    act(() => {
+      answer = result.current.listen();
     });
+    await waitFor(() => expect(result.current.state).toBe("listening"));
 
-    expect(result.current.state).toBe("idle");
-    fetchMock.mockRestore();
+    act(() => result.current.pause());
+    expect(result.current.state).toBe("paused");
+    expect(vapiMock.setMuted).toHaveBeenLastCalledWith(true);
+
+    act(() => result.current.resume());
+    expect(result.current.state).toBe("listening");
+    expect(vapiMock.setMuted).toHaveBeenLastCalledWith(false);
+
+    act(() => {
+      emit("message", {
+        role: "user",
+        transcript: "Continue",
+        transcriptType: "final",
+        type: "transcript",
+      });
+    });
+    await expect(answer).resolves.toBe("Continue");
   });
 });
 
-describe("continuous microphone turn detection", () => {
-  it("waits indefinitely until the applicant starts speaking", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 10 * 60_000,
-        heardSpeech: false,
-        silenceMs: 10 * 60_000,
-      }),
-    ).toBe(false);
-  });
-
-  it("ends a turn after speech followed by silence", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 1_300,
-        heardSpeech: true,
-        silenceMs: 1_000,
-      }),
-    ).toBe(true);
-  });
-
-  it("keeps the microphone open through the minimum answer window", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 1_100,
-        heardSpeech: true,
-        silenceMs: 1_000,
-      }),
-    ).toBe(false);
-  });
-
-  it("does not cut off an answer while speech is continuing", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 12_000,
-        heardSpeech: true,
-        silenceMs: 200,
-      }),
-    ).toBe(false);
-  });
-
-  it("allows a natural pause inside a longer answer", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 12_000,
-        heardSpeech: true,
-        silenceMs: 1_800,
-      }),
-    ).toBe(false);
-  });
-
-  it("caps a spoken answer after two minutes", () => {
-    expect(
-      shouldFinishRecording({
-        elapsedMs: 120_000,
-        heardSpeech: true,
-        silenceMs: 0,
-      }),
-    ).toBe(true);
-  });
-});
-
-describe("browser voice selection", () => {
-  it("selects an exact Mandarin voice instead of an English default", () => {
-    const english = voice({ default: true, lang: "en-US", name: "Microsoft Aria" });
-    const mandarin = voice({
-      lang: "zh-CN",
-      localService: true,
-      name: "Microsoft Xiaoxiao Natural",
-    });
-
-    expect(selectBrowserVoice([english, mandarin], "zh-CN")).toBe(mandarin);
-  });
-
-  it("uses a same-language voice when an exact regional voice is unavailable", () => {
-    const traditionalChinese = voice({
-      lang: "zh-TW",
-      name: "Microsoft HsiaoChen",
-    });
-
-    expect(selectBrowserVoice([traditionalChinese], "zh-CN")).toBe(
-      traditionalChinese,
-    );
-  });
-
-  it("never substitutes an unrelated language", () => {
-    expect(
-      selectBrowserVoice(
-        [voice({ lang: "en-US", name: "Microsoft Aria" })],
-        "zh-CN",
-      ),
-    ).toBeUndefined();
-  });
-});
-
-function voice(
-  overrides: Partial<SpeechSynthesisVoice>,
-): SpeechSynthesisVoice {
-  return {
-    default: false,
-    lang: "en-US",
-    localService: true,
-    name: "Test voice",
-    voiceURI: "test-voice",
-    ...overrides,
-  };
+function emit(event: string, ...args: unknown[]) {
+  vapiMock.listeners.get(event)?.forEach((listener) => listener(...args));
 }

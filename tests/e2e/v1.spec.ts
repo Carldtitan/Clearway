@@ -49,24 +49,7 @@ for (const scenario of [
   test(`${scenario.id} voice-only handoff reaches the next required question`, async ({
     page,
   }) => {
-    await installSyntheticMicrophone(page);
-    const transcripts: string[] = [...scenario.transcripts];
-    await page.route("**/api/speak", (route) =>
-      route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "Use browser speech in this test." }),
-      }),
-    );
-    await page.route("**/api/transcribe", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          transcript: transcripts.shift() ?? scenario.transcripts[3],
-        }),
-      }),
-    );
+    await installSyntheticVapi(page, [...scenario.transcripts]);
     await page.route("**/api/interview/extract", async (route) => {
       const request = route.request().postDataJSON() as { turnId: string };
       await route.fulfill({
@@ -94,7 +77,7 @@ for (const scenario of [
       });
     });
 
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page
       .getByRole("button", { name: scenario.languageButton })
       .click();
@@ -108,12 +91,11 @@ for (const scenario of [
     await expect(
       page.getByRole("combobox", { name: "Conversation language" }),
     ).toHaveValue(scenario.locale);
-    expect(transcripts).toEqual([]);
+    expect(await syntheticAnswersRemaining(page)).toBe(0);
   });
 }
 
 test("a rejected voice answer becomes a correction turn", async ({ page }) => {
-  await installSyntheticMicrophone(page);
   const transcripts = [
     "I'm ready",
     "Alice Rivera",
@@ -122,24 +104,7 @@ test("a rejected voice answer becomes a correction turn", async ({ page }) => {
     "yes",
     "pause",
   ];
-  const spokenPrompts: string[] = [];
-
-  await page.route("**/api/speak", async (route) => {
-    const request = route.request().postDataJSON() as { text: string };
-    spokenPrompts.push(request.text);
-    await route.fulfill({
-      status: 503,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "Use browser speech in this test." }),
-    });
-  });
-  await page.route("**/api/transcribe", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ transcript: transcripts.shift() ?? "pause" }),
-    }),
-  );
+  await installSyntheticVapi(page, transcripts);
   await page.route("**/api/interview/extract", async (route) => {
     const request = route.request().postDataJSON() as {
       turnId: string;
@@ -173,7 +138,7 @@ test("a rejected voice answer becomes a correction turn", async ({ page }) => {
     });
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /English EN/i }).click();
 
   await expect(
@@ -185,6 +150,7 @@ test("a rejected voice answer becomes a correction turn", async ({ page }) => {
   await expect(
     page.getByText("Jane Rivera", { exact: true }).first(),
   ).toBeVisible();
+  const spokenPrompts = await syntheticSpokenPrompts(page);
   expect(
     spokenPrompts.filter(
       (prompt) => prompt === "What is your full legal name?",
@@ -193,11 +159,10 @@ test("a rejected voice answer becomes a correction turn", async ({ page }) => {
   expect(spokenPrompts).toContain(
     "Thanks for catching that. I won’t save it. What should I put down instead?",
   );
-  expect(transcripts).toEqual([]);
+  expect(await syntheticAnswersRemaining(page)).toBe(0);
 });
 
 test("spoken candidates require confirmation before the next question", async ({ page }) => {
-  await installSyntheticMicrophone(page);
   const transcripts = [
     "I'm ready",
     "Ana Rivera",
@@ -206,24 +171,7 @@ test("spoken candidates require confirmation before the next question", async ({
     "yes",
     "pause",
   ];
-  const spokenPrompts: string[] = [];
-
-  await page.route("**/api/speak", async (route) => {
-    const request = route.request().postDataJSON() as { text: string };
-    spokenPrompts.push(request.text);
-    await route.fulfill({
-      status: 503,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "Use browser speech in this test." }),
-    });
-  });
-  await page.route("**/api/transcribe", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ transcript: transcripts.shift() ?? "pause" }),
-    }),
-  );
+  await installSyntheticVapi(page, transcripts);
   await page.route("**/api/interview/extract", async (route) => {
     const request = route.request().postDataJSON() as {
       turnId: string;
@@ -259,7 +207,7 @@ test("spoken candidates require confirmation before the next question", async ({
     });
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /English EN/i }).click();
 
   await expect(
@@ -269,6 +217,7 @@ test("spoken candidates require confirmation before the next question", async ({
   await expect(
     page.getByText("Ana Rivera", { exact: true }).first(),
   ).toBeVisible();
+  const spokenPrompts = await syntheticSpokenPrompts(page);
   expect(
     spokenPrompts.some((prompt) =>
       prompt.includes(
@@ -281,13 +230,13 @@ test("spoken candidates require confirmation before the next question", async ({
       prompt.includes("I heard: REDACTED. Is that correct?"),
     ),
   ).toBe(true);
-  expect(transcripts).toEqual([]);
+  expect(await syntheticAnswersRemaining(page)).toBe(0);
 });
 
 test("language is the first decision and removed workflow copy is absent", async ({
   page,
 }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
   await expect(page).toHaveTitle("Clearway");
   await expect(
@@ -321,7 +270,7 @@ test("language is the first decision and removed workflow copy is absent", async
 test("Spanish selection immediately localizes preparation and fallback", async ({
   page,
 }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /Español ES/i }).click();
 
   await expect(
@@ -339,7 +288,7 @@ test("Spanish selection immediately localizes preparation and fallback", async (
 test("Mandarin selection keeps the preparation step in Mandarin", async ({
   page,
 }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /中文/ }).click();
 
   await expect(
@@ -352,7 +301,7 @@ test("Mandarin selection keeps the preparation step in Mandarin", async ({
 test("typed recovery continues to the first required question", async ({
   page,
 }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /English EN/i }).click();
   const answer = page.getByRole("textbox", { name: "Your answer" });
   await expect(answer).toBeVisible();
@@ -366,87 +315,80 @@ test("typed recovery continues to the first required question", async ({
   await expect(page.getByText("Review")).toHaveCount(0);
 });
 
-async function installSyntheticMicrophone(page: Page) {
-  await page.addInitScript(() => {
-    const stream = {
-      active: true,
-      getTracks: () => [{ stop: () => undefined }],
+async function installSyntheticVapi(page: Page, transcripts: string[]) {
+  await page.addInitScript(({ answers }) => {
+    const spoken: string[] = [];
+    const listeners = new Map<
+      string,
+      Set<(...args: unknown[]) => void>
+    >();
+    const emit = (event: string, ...args: unknown[]) => {
+      listeners.get(event)?.forEach((listener) => listener(...args));
     };
-    Object.defineProperty(navigator, "mediaDevices", {
+
+    Object.defineProperty(window, "__CLEARWAY_E2E_ANSWERS__", {
       configurable: true,
-      value: {
-        getUserMedia: async () => stream,
-      },
+      value: answers,
     });
-
-    class SyntheticMediaRecorder extends EventTarget {
-      static isTypeSupported() {
-        return true;
-      }
-
-      mimeType = "audio/webm";
-      state: "inactive" | "paused" | "recording" = "inactive";
-
-      start() {
-        this.state = "recording";
-        window.setTimeout(() => {
-          if (this.state !== "inactive") this.stop();
-        }, 35);
-      }
-
-      stop() {
-        this.state = "inactive";
-        const dataEvent = new Event("dataavailable");
-        Object.defineProperty(dataEvent, "data", {
-          value: new Blob(["synthetic voice"], { type: this.mimeType }),
-        });
-        this.dispatchEvent(dataEvent);
-        this.dispatchEvent(new Event("stop"));
-      }
-
-      pause() {
-        this.state = "paused";
-      }
-
-      resume() {
-        this.state = "recording";
-      }
-    }
-
-    class SyntheticUtterance {
-      lang = "en-US";
-      onend: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      pitch = 1;
-      rate = 1;
-
-      constructor(public text: string) {}
-    }
-
-    Object.defineProperty(window, "MediaRecorder", {
+    Object.defineProperty(window, "__CLEARWAY_E2E_SPOKEN__", {
       configurable: true,
-      value: SyntheticMediaRecorder,
+      value: spoken,
     });
-    Object.defineProperty(window, "AudioContext", {
+    Object.defineProperty(window, "__CLEARWAY_E2E_VAPI_FACTORY__", {
       configurable: true,
-      value: undefined,
-    });
-    Object.defineProperty(window, "webkitAudioContext", {
-      configurable: true,
-      value: undefined,
-    });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", {
-      configurable: true,
-      value: SyntheticUtterance,
-    });
-    Object.defineProperty(window, "speechSynthesis", {
-      configurable: true,
-      value: {
-        cancel: () => undefined,
-        speak: (utterance: SyntheticUtterance) => {
-          window.queueMicrotask(() => utterance.onend?.());
+      value: () => ({
+        on(event: string, listener: (...args: unknown[]) => void) {
+          const eventListeners = listeners.get(event) ?? new Set();
+          eventListeners.add(listener);
+          listeners.set(event, eventListeners);
+          return this;
         },
-      },
+        removeAllListeners() {
+          listeners.clear();
+          return this;
+        },
+        async start() {
+          emit("call-start");
+          return { id: "playwright-vapi-call" };
+        },
+        async stop() {},
+        send() {},
+        setMuted(muted: boolean) {
+          if (muted) return;
+          window.setTimeout(() => {
+            const transcript = answers.shift() ?? "pause";
+            emit("message", {
+              role: "user",
+              transcript,
+              transcriptType: "final",
+              type: "transcript",
+            });
+          }, 20);
+        },
+        say(text: string) {
+          spoken.push(text);
+          emit("speech-start");
+          window.setTimeout(() => emit("speech-end"), 0);
+        },
+      }),
     });
-  });
+  }, { answers: transcripts });
+}
+
+async function syntheticSpokenPrompts(page: Page) {
+  return page.evaluate(
+    () =>
+      (
+        window as typeof window & { __CLEARWAY_E2E_SPOKEN__?: string[] }
+      ).__CLEARWAY_E2E_SPOKEN__ ?? [],
+  );
+}
+
+async function syntheticAnswersRemaining(page: Page) {
+  return page.evaluate(
+    () =>
+      (
+        window as typeof window & { __CLEARWAY_E2E_ANSWERS__?: string[] }
+      ).__CLEARWAY_E2E_ANSWERS__?.length ?? 0,
+  );
 }

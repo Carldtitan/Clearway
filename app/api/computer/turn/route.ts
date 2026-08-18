@@ -1,5 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { NextResponse } from "next/server";
 
 import {
@@ -7,6 +5,7 @@ import {
   computerTurnResponseSchema,
   type ComputerObservation,
 } from "@/lib/computer/schema";
+import { generateStructured } from "@/lib/gemini/structured";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +15,14 @@ const SYSTEM_PROMPT = `You are Clearway's real Windows computer-use planner.
 You choose exactly one typed action. Clearway executes it on the user's visible Windows desktop, reads the active window's accessibility descriptions, and returns that real observation on the next turn.
 
 Rules:
+- Use only these exact tool names and arguments. Never rename a tool:
+  observe_windows {};
+  open_file_explorer {location: home|downloads|documents|desktop};
+  launch_app {app: calculator|explorer|notepad|paint|photos|settings};
+  focus_window {title}; invoke_element {elementId}; click {x,y};
+  type_text {text}; press_keys {keys,repeats}; scroll {direction,amount};
+  wait {milliseconds}; register_selected_file {};
+  extract_text {candidateId}; preview_candidate {candidateId}; open_candidate {candidateId}.
 - Handle arbitrary read-only Windows tasks. Never restrict requests to SSDI document types.
 - Use the Windows UI Automation elements and their bounds. Prefer invoke_element with a current element ID; use coordinate clicks only when no invokable accessible element represents the target.
 - For local-file requests, visibly open File Explorer, use its search or navigation controls, inspect likely results, and verify the requested document. Do not finish from loose word overlap.
@@ -42,7 +49,7 @@ export async function POST(request: Request) {
       ),
     );
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     return noStore(
       NextResponse.json(
         { error: "Computer planning is not configured." },
@@ -53,43 +60,30 @@ export async function POST(request: Request) {
 
   try {
     const input = parsed.data;
-    const anthropic = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-      timeout: 30_000,
-      maxRetries: 1,
-    });
-    const response = await anthropic.messages.parse({
-      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-      max_tokens: 1_400,
-      system: SYSTEM_PROMPT,
-      messages: [
-        ...input.history,
-        {
-          role: "user",
-          content: currentTurnContent({
+    const plan = await generateStructured({
+      schema: computerTurnResponseSchema,
+      responseJsonSchema: COMPUTER_RESPONSE_JSON_SCHEMA,
+      maxOutputTokens: 1_400,
+      systemInstruction: SYSTEM_PROMPT,
+      timeoutMs: 30_000,
+      prompt: `${formatHistory(input.history)}
+
+${currentTurnContent({
             locale: input.locale,
             request: input.request,
             environment: input.environment,
             toolResult: input.toolResult,
             observation: input.observation,
             availableCandidateIds: input.availableCandidateIds,
-          }),
-        },
-      ],
-      output_config: {
-        format: zodOutputFormat(computerTurnResponseSchema),
-      },
+          })}`,
     });
-    const plan = response.parsed_output;
-    if (!plan) throw new Error("Structured computer plan was empty");
     enforceStateShape(plan);
     enforceCandidateProvenance(plan, input.availableCandidateIds);
     return noStore(NextResponse.json(plan));
   } catch (error) {
-    const status = error instanceof Anthropic.APIError ? error.status : undefined;
     console.error("Clearway computer planning failed", {
-      status,
       errorType: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : "Unknown error",
     });
     return noStore(
       NextResponse.json(
@@ -98,6 +92,63 @@ export async function POST(request: Request) {
       ),
     );
   }
+}
+
+const COMPUTER_RESPONSE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    state: { type: "string", enum: ["act", "finish", "clarify", "error"] },
+    narration: { type: "string", minLength: 1, maxLength: 700 },
+    action: {
+      anyOf: [
+        {
+          type: "object",
+          properties: {
+            tool: {
+              type: "string",
+              enum: [
+                "observe_windows",
+                "open_file_explorer",
+                "launch_app",
+                "focus_window",
+                "invoke_element",
+                "click",
+                "type_text",
+                "press_keys",
+                "scroll",
+                "wait",
+                "register_selected_file",
+                "extract_text",
+                "preview_candidate",
+                "open_candidate",
+              ],
+            },
+            args: { type: "object" },
+          },
+          required: ["tool", "args"],
+        },
+        { type: "null" },
+      ],
+    },
+    candidateIds: {
+      type: "array",
+      items: { type: "string" },
+      maxItems: 12,
+    },
+  },
+  required: ["state", "narration", "action", "candidateIds"],
+} satisfies Record<string, unknown>;
+
+function formatHistory(
+  history: Array<{ role: "assistant" | "user"; content: string }>,
+) {
+  if (!history.length) return "Conversation history: (No earlier turns.)";
+  return `Conversation history:\n${history
+    .map(
+      (message) =>
+        `${message.role === "assistant" ? "Assistant" : "User"}: ${message.content}`,
+    )
+    .join("\n")}`;
 }
 
 function currentTurnContent(input: {

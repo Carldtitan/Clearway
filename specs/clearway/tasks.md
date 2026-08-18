@@ -40,7 +40,7 @@ This plan implements the Clearway requirements and design in dependency order. N
     - **Verification:** candidate operations work by ID; unknown IDs and renderer-supplied paths fail.
 
 - [x] 4. Implement the hosted Computer_Agent loop — 30 minutes
-  - [x] 4.1 Add shared schemas and `POST /api/computer/turn` using Anthropic structured output.
+  - [x] 4.1 Add shared schemas and `POST /api/computer/turn` using Gemini structured output.
     - _Requirements: C3.1-C3.5, C9.2-C9.3_
     - **Verification:** valid requests return one valid state; malformed requests return 400 with no-store headers.
   - [x] 4.2 Add environment-first orchestration, real tool-result feedback, and action/time limits.
@@ -51,7 +51,7 @@ This plan implements the Clearway requirements and design in dependency order. N
   - [x] 5.1 Add a persistent connected/disconnected control with voice and typed requests.
     - _Requirements: C2.1, C2.5, C3.1, C11.1-C11.2_
     - **Verification:** the control remains reachable across Application, Documents, and Records and works without a mouse.
-  - [x] 5.2 Add chronological activity, serialized Deepgram narration, and visible fallback.
+  - [x] 5.2 Add chronological activity, serialized Vapi/ElevenLabs narration, and visible fallback.
     - _Requirements: C6.1-C6.6_
     - **Verification:** actual Windows actions appear in the visible and spoken sequence; forced TTS failure does not stop execution.
   - [x] 5.3 Add candidate result, preview/open, and in-memory case-association UI.
@@ -85,6 +85,16 @@ This plan implements the Clearway requirements and design in dependency order. N
   - [x] 8.3 Add unique-folder creation, missing-document and README files, and final Explorer opening.
     - _Requirements: C13.4-C13.5_
 
+- [x] 9. Migrate the web voice and model stack
+  - [x] 9.1 Replace Deepgram browser routes with the Vapi Web SDK and ElevenLabs speech.
+    - _Requirements: C3, C6, C10, C11_
+  - [x] 9.2 Feed final Vapi transcripts into the existing confirmation and Applicant_Case flow.
+    - _Requirements: C3, C8, C11_
+  - [x] 9.3 Replace Anthropic extraction and computer planning with Gemini structured JSON plus Zod validation.
+    - _Requirements: C3, C9, C11_
+  - [x] 9.4 Remove legacy provider packages, routes, and environment variables.
+    - _Requirements: C9, C11_
+
 ## Dependency Graph
 
 ```text
@@ -94,6 +104,7 @@ This plan implements the Clearway requirements and design in dependency order. N
   -> 4 Agent loop
   -> 5 Workspace integration
   -> 6 Fresh-input verification
+  -> 9 Voice and model migration
 ```
 
 ## Notes

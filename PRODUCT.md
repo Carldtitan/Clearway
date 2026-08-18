@@ -20,7 +20,7 @@ Clearway joins one confirmed SSDI case model to a voice-guided Windows document 
 
 ## Operating Context
 
-The responsive Next.js application is hosted on Vercel. Clearway Desktop is an Electron shell that loads that application and supplies tightly scoped local Windows capabilities. Deepgram provides speech recognition and speech output, Anthropic performs structured extraction and computer-action planning, and Anvil fills the four SSA PDF templates.
+The responsive Next.js application is hosted on Vercel. Clearway Desktop is an Electron shell that loads that application and supplies tightly scoped local Windows capabilities. Vapi orchestrates the live voice session with ElevenLabs speech and Gemini. Gemini performs structured extraction and computer-action planning, and Anvil fills the four SSA PDF templates.
 
 ## Capabilities and Constraints
 
@@ -40,7 +40,7 @@ The product name is Clearway. The interface uses direct, calm, sixth-grade langu
 ## Evidence on Hand
 
 - Four published Anvil SSA templates and checked-in field maps.
-- Existing Deepgram STT/TTS and Anthropic structured-extraction routes.
+- A verified Vapi assistant using ElevenLabs speech and Gemini orchestration.
 - The hack brief requires real fresh input, a hands-off run, and no simulated actions or outputs.
 
 ## Product Principles

@@ -1,6 +1,6 @@
 # Clearway setup
 
-V1 is implemented as a Next.js application. It runs locally with in-memory case state and calls Anthropic, Deepgram, and Anvil only through server routes.
+V1 is a Next.js application with in-memory case state. Vapi runs the live browser voice session with ElevenLabs speech and Gemini orchestration. Gemini also performs server-side structured extraction and Windows planning. Anvil generates the application packet.
 
 ## Run locally
 
@@ -10,15 +10,15 @@ copy .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:3000`. The deterministic eligibility check works without any external service. Live interview extraction, transcription, and packet generation require the variables below.
+Open `http://localhost:3000`. The deterministic eligibility check works without an external service. Live voice, interview extraction, computer planning, and packet generation require the variables below.
 
 ## Required V1 service variables
 
 ```text
-ANTHROPIC_API_KEY
-ANTHROPIC_MODEL
-DEEPGRAM_API_KEY
-DEEPGRAM_MODEL
+GEMINI_API_KEY
+GEMINI_MODEL
+NEXT_PUBLIC_VAPI_PUBLIC_KEY
+NEXT_PUBLIC_VAPI_ASSISTANT_ID
 ANVIL_API_KEY
 ANVIL_EID_SSA16
 ANVIL_EID_SSA3368
@@ -26,7 +26,9 @@ ANVIL_EID_SSA3369
 ANVIL_EID_SSA827
 ```
 
-Never commit `.env`; it is ignored by Git. Browser requests never contain these keys.
+Never commit `.env`; Git ignores it. Only the Vapi public key and assistant ID reach the browser. Gemini, Anvil, Vapi private, and Twilio credentials stay server-side.
+
+In Vapi, configure the saved assistant with Google Gemini, ElevenLabs Scribe realtime transcription, and an ElevenLabs Flash v2.5 voice. Add `VAPI_PRIVATE_KEY` and `VAPI_PHONE_NUMBER_ID` only when enabling outbound records calls.
 
 ## Prepare the Anvil templates
 
@@ -54,7 +56,6 @@ To inspect Anvil aliases or regenerate and verify the live packet directly:
 ```bash
 npm run inspect:anvil
 npm run verify:packet:live
-npm run record:demo-fallback
 ```
 
 Generated packet and screenshot artifacts are written under ignored `output/` directories and are never committed.
@@ -63,6 +64,6 @@ Fresh-input verification must use real files selected at runtime; there is no pr
 ## V1 boundaries
 
 - Case data and completed PDFs remain in memory only.
-- The app prepares a working packet; it does not file with SSA or contact providers.
+- The app prepares a working packet; it does not file with SSA.
 - The default packet contains exactly one blank-signature SSA-827.
-- V2 persistence, reminders, SMS, avatar, and assisted calling are intentionally not part of this build.
+- Persistence, reminders, SMS, avatar, and SSA website submission are later work.

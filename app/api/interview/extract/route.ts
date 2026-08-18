@@ -1,11 +1,10 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { NextResponse } from "next/server";
 
 import {
   extractionRequestSchema,
   interviewExtractionSchema,
 } from "@/lib/extraction/schema";
+import { generateStructured } from "@/lib/gemini/structured";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,7 +55,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     return noStore(
       NextResponse.json(
         { error: "Fact extraction is not configured. Use manual review." },
@@ -66,19 +65,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const anthropic = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
-      timeout: 20_000,
-      maxRetries: 1,
-    });
-    const response = await anthropic.messages.parse({
-      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
-      max_tokens: 2_500,
-      system: EXTRACTION_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: `Conversation locale: ${input.data.locale}
+    const extraction = await generateStructured({
+      schema: interviewExtractionSchema,
+      maxOutputTokens: 2_500,
+      systemInstruction: EXTRACTION_SYSTEM_PROMPT,
+      timeoutMs: 20_000,
+      prompt: `Conversation locale: ${input.data.locale}
 Interview topic: ${input.data.topic ?? "general"}
 Question asked: ${input.data.prompt ?? "not provided"}
 
@@ -88,29 +80,18 @@ ${formatHistory(input.data.history)}
 Extract English canonical SSDI application facts from this answer. Confirm the meaning in ${input.data.locale}:
 
 ${input.data.transcript}`,
-        },
-      ],
-      output_config: {
-        format: zodOutputFormat(interviewExtractionSchema),
-      },
     });
-
-    if (!response.parsed_output) {
-      throw new Error("Structured response was empty");
-    }
 
     return noStore(
       NextResponse.json({
         turnId: input.data.turnId,
-        extraction: response.parsed_output,
+        extraction,
       }),
     );
   } catch (error) {
-    const status =
-      error instanceof Anthropic.APIError ? error.status : undefined;
-    console.error("Anthropic extraction failed", {
-      status,
+    console.error("Gemini extraction failed", {
       errorType: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : "Unknown error",
     });
     return noStore(
       NextResponse.json(

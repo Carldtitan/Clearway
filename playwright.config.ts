@@ -10,15 +10,15 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://localhost:3000",
+    baseURL: "http://127.0.0.1:3102",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: true,
+    command: "npm run start -- --hostname 127.0.0.1 --port 3102",
+    url: "http://127.0.0.1:3102",
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

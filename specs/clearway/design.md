@@ -2,7 +2,7 @@
 
 ## Overview
 
-Clearway keeps the existing Next.js/Vercel application as the visible product and uses Electron as its Windows execution boundary. The web application owns conversation, SSDI case state, agent orchestration, results, and narration. Electron owns Windows UI Automation, bounded input actions, verified evidence, and case-folder export. Anthropic chooses typed actions from active-window accessibility descriptions and arbitrary requests; it never receives unrestricted shell access.
+Clearway keeps the existing Next.js/Vercel application as the visible product and uses Electron as its Windows execution boundary. The web application owns conversation, SSDI case state, agent orchestration, results, and narration. Electron owns Windows UI Automation, bounded input actions, verified evidence, and case-folder export. Gemini chooses typed actions from active-window accessibility descriptions and arbitrary requests; it never receives unrestricted shell access.
 
 This design implements Requirements C1-C13. Browser automation, credential entry, destructive actions, uploads, and SSA submission remain excluded.
 
@@ -20,12 +20,12 @@ This design implements Requirements C1-C13. Browser automation, credential entry
 | --- | --- | --- |
 | Hosted interface | Existing Next.js App Router on Vercel | C1, C7, C11 |
 | Windows shell | Electron `BrowserWindow` and preload `contextBridge` | C2, C8 |
-| Planner | Existing Anthropic SDK with Zod structured output | C3, C9 |
+| Planner | Gemini structured JSON with Zod validation | C3, C9 |
 | Local execution | Electron desktop capture plus PowerShell/.NET UI Automation and SendInput | C4, C8, C12 |
 | PDF text | `pdf-parse` | C4, C5 |
 | Image OCR | `tesseract.js`, English worker | C4, C5 |
-| Speech input | Existing Deepgram transcription route | C3, C10, C11 |
-| Speech output | Existing Deepgram Aura 2 route; Mandarin browser/system voice | C6, C11 |
+| Voice orchestration | Vapi Web SDK with saved assistant | C3, C10, C11 |
+| Speech input/output | ElevenLabs Scribe realtime and Flash v2.5 through Vapi | C6, C11 |
 | Forms and export | Anvil adapters, `fflate`, and native case-folder creation | C11, C13 |
 
 ## High-Level Architecture
@@ -34,8 +34,8 @@ This design implements Requirements C1-C13. Browser automation, credential entry
 graph LR
     User[Voice or typed request] --> Web[Clearway Vercel UI]
     Web --> Turn[POST /api/computer/turn]
-    Turn --> Claude[Anthropic structured planner]
-    Claude --> Web
+    Turn --> Gemini[Gemini structured planner]
+    Gemini --> Web
     Web --> Bridge[window.clearwayDesktop]
     Bridge --> Main[Electron main process]
     Main --> Windows[Visible Windows apps and UI Automation]
@@ -45,7 +45,7 @@ graph LR
     Main --> Bridge
     Bridge --> Web
     Web --> Turn
-    Web --> TTS[POST /api/speak]
+    Web --> Voice[Vapi + ElevenLabs live voice]
     Web --> Results[Activity feed and candidates]
 ```
 
@@ -72,7 +72,7 @@ The loop continues until the planner returns `finish`, `clarify`, or `error`, or
 
 1. The existing voice hook transcribes the request, or the user types it.
 2. The renderer sends the request, locale, sanitized environment, recent turns, prior tool result, and active-window UI Automation descriptions to `/api/computer/turn`.
-3. Anthropic returns one schema-validated `Computer_Turn_Response`.
+3. Gemini returns one schema-validated `Computer_Turn_Response`.
 4. The renderer either invokes one tool, presents a grounded result, asks a necessary clarification, or reports failure.
 
 ### 4. Visible local-file discovery (C4, C5)
@@ -205,8 +205,8 @@ type ComputerTurnResponse =
 - **Access denied or locked file:** skip the file, count the failure, and continue within limits.
 - **Unsupported/encrypted file:** label it unsupported; never treat it as a match from content.
 - **OCR/parser failure:** preserve metadata evidence and report that content could not be read.
-- **Anthropic failure:** preserve activity and results; offer retry or a new request.
-- **Deepgram failure:** continue visually and retain typed input.
+- **Gemini failure:** preserve activity and results; offer retry or a new request.
+- **Vapi or ElevenLabs failure:** continue visually and retain typed input.
 - **Action/time limit:** terminate with an honest partial-results message.
 
 ## Testing Strategy

@@ -132,7 +132,7 @@ The computer-use feature must satisfy the current hack rule: a fresh, messy file
 1. THE Computer_Agent SHALL execute at most twenty actions and three minutes for one request.
 2. THE planner SHALL return exactly one of `act`, `finish`, `clarify`, or `error` per turn.
 3. THE client SHALL reject malformed actions before invoking the desktop bridge.
-4. IF Anthropic, OCR, parsing, folder access, or native execution fails, THEN Clearway SHALL preserve application state and explain the failed step and next option.
+4. IF Gemini, OCR, parsing, folder access, or native execution fails, THEN Clearway SHALL preserve application state and explain the failed step and next option.
 5. THE agent SHALL never convert an error into a successful Candidate_File result.
 
 ### Requirement C10: Fresh-Input Acceptance
@@ -153,7 +153,7 @@ The computer-use feature must satisfy the current hack rule: a fresh, messy file
 #### Acceptance Criteria
 
 1. Clearway SHALL preserve the Application, Documents, and Records stages.
-2. Clearway SHALL preserve Deepgram transcription, Deepgram Aura 2 English and Spanish speech, and the Mandarin system-voice fallback.
+2. Clearway SHALL provide Vapi-orchestrated voice with ElevenLabs transcription and speech for every supported language, while preserving typed input.
 3. Clearway SHALL preserve canonical case confirmation, completeness checks, form adapters, Anvil packet generation, and no-store responses.
 4. Clearway SHALL remain keyboard operable, screen-reader understandable, responsive at 320 CSS pixels, and usable at 200 percent zoom.
 
