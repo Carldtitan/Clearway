@@ -88,6 +88,10 @@ export function useVoiceTurn(locale: SupportedLocale = "en-US") {
         : new (await import("@vapi-ai/web")).default(publicKey);
       if (!mountedRef.current) return;
       clientRef.current = client;
+      let resolveCallStarted: () => void = () => {};
+      const callStarted = new Promise<void>((resolve) => {
+        resolveCallStarted = resolve;
+      });
 
       client.on("call-start", () => {
         activeRef.current = true;
@@ -105,6 +109,7 @@ export function useVoiceTurn(locale: SupportedLocale = "en-US") {
           triggerResponseEnabled: false,
         });
         setState("idle");
+        resolveCallStarted();
       });
 
       client.on("call-end", () => {
@@ -171,6 +176,17 @@ export function useVoiceTurn(locale: SupportedLocale = "en-US") {
         firstMessageMode: "assistant-waits-for-user",
       });
       if (!call) throw new Error("Vapi could not start the voice session.");
+      if (!activeRef.current) {
+        await Promise.race([
+          callStarted,
+          new Promise<never>((_resolve, reject) => {
+            window.setTimeout(
+              () => reject(new Error("Vapi did not connect the voice session.")),
+              10_000,
+            );
+          }),
+        ]);
+      }
     };
 
     connectPromiseRef.current = connect()
