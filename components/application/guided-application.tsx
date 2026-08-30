@@ -1296,14 +1296,18 @@ function LanguageSelection({
           >
             {SUPPORTED_LOCALES.map((entry) => (
               <motion.button
-                className="group flex min-h-20 items-center justify-between rounded-[var(--radius-surface)] border border-border bg-surface px-5 text-left text-lg font-bold shadow-[0_8px_30px_oklch(0_0_0/0.04)] transition-[border-color,background-color,transform] hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary-soft/45"
+                aria-label={entry.nativeLabel}
+                className="group flex min-h-20 items-center justify-between rounded-[var(--radius-surface)] border border-border-control bg-surface px-5 text-left text-lg font-bold shadow-[0_8px_30px_oklch(0_0_0/0.04)] transition-[border-color,background-color,transform] hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary-soft/45"
                 key={entry.id}
                 onClick={() => void onSelect(entry.id)}
                 type="button"
                 whileTap={{ scale: 0.985 }}
               >
                 {entry.nativeLabel}
-                <span className="grid size-8 place-items-center rounded-full bg-surface-subtle text-xs text-muted transition-colors group-hover:bg-surface group-hover:text-primary">
+                <span
+                  aria-hidden="true"
+                  className="grid size-8 place-items-center rounded-full bg-surface-subtle text-xs text-muted transition-colors group-hover:bg-surface group-hover:text-primary"
+                >
                   {entry.shortLabel}
                 </span>
               </motion.button>
